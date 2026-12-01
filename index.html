@@ -4881,7 +4881,7 @@ function onTransferPlantChange(which){
 // Returns the default carrier list for new shipments (used when saving from New Quote form).
 // All standard carriers are included; specific selection happens later in Compare Rates.
 function getSelectedCarriers(){
-  return ['LINQ Logistics','CH Robinson','Suntteck Freight','Blakeman Transportation','Unify Logistics','EPES Logistics','J&D Refrigerated'];
+  return ['LINQ Logistics','CH Robinson','Suntteck Freight','Blakeman Transportation','Unify Logistics','Schneider','J&D Refrigerated'];
 }
 
 function saveShipment(){
@@ -5165,8 +5165,24 @@ function clearCompareFilters(){
   populateCompareSel();
 }
 
-const DEFAULT_CARRIERS=['LINQ Logistics','CH Robinson','Suntteck Freight','Blakeman Transportation','Unify Logistics','EPES Logistics','J&D Refrigerated'];
+const DEFAULT_CARRIERS=['LINQ Logistics','CH Robinson','Suntteck Freight','Blakeman Transportation','Unify Logistics','Schneider','J&D Refrigerated'];
 const VENDOR_KEY='Vendor';
+
+// Carrier swaps (Dec 2026): EPES Logistics retired, replaced by Schneider.
+// Records saved before the swap still carry EPES in their own carrier list.
+// If EPES has no quote and is not the approved carrier, show Schneider in its
+// place; if EPES was actually quoted or approved, keep it so history stays intact.
+const CARRIER_SWAPS={'EPES Logistics':'Schneider'};
+function _swapRetiredCarriers(list,rec){
+  const out=[];
+  list.forEach(c=>{
+    const repl=CARRIER_SWAPS[c];
+    const used=(rec.quotes&&rec.quotes[c])||rec.approved===c;
+    const name=(repl&&!used)?repl:c;
+    if(!out.includes(name))out.push(name);
+  });
+  return out;
+}
 
 // Temporary ad-hoc carriers added by the user in Compare Rates for the currently
 // loaded shipment. Cleared when switching shipments. Persists on save via s.carriers.
@@ -5176,7 +5192,7 @@ let compareExtraCarriers=[];
 // if set, otherwise the defaults, plus any approved external carrier, any
 // ad-hoc carriers added on the Compare panel, and always "Vendor" as the last option.
 function carriersFor(s){
-  const base=(s.carriers&&s.carriers.length)?s.carriers.slice():DEFAULT_CARRIERS.slice();
+  const base=(s.carriers&&s.carriers.length)?_swapRetiredCarriers(s.carriers,s):DEFAULT_CARRIERS.slice();
   if(s.approved&&s.approved!==VENDOR_KEY&&!base.includes(s.approved))base.push(s.approved);
   compareExtraCarriers.forEach(c=>{if(!base.includes(c))base.push(c);});
   // Vendor is always shown as the last option, with distinct visual treatment.
@@ -5559,7 +5575,7 @@ let transferCompareExtraCarriers = [];
 
 // Build the carrier list for a given transfer (defaults + ad-hoc + approved if external).
 function transferCarriersFor(t){
-  const base=(t.carriers&&t.carriers.length)?t.carriers.slice():DEFAULT_CARRIERS.slice();
+  const base=(t.carriers&&t.carriers.length)?_swapRetiredCarriers(t.carriers,t):DEFAULT_CARRIERS.slice();
   if(t.approved&&t.approved!==VENDOR_KEY&&!base.includes(t.approved))base.push(t.approved);
   transferCompareExtraCarriers.forEach(c=>{if(!base.includes(c))base.push(c);});
   return base;
@@ -9571,7 +9587,8 @@ const DSH_CARRIERS = {
   'CH Robinson'     : {short:'CH Robinson', color:'#15803d', light:'#dcfce7'},
   'Suntteck Freight': {short:'Suntteck',    color:'#c2410c', light:'#ffedd5'},
   'J&D Refrigerated': {short:'J&D',         color:'#6d28d9', light:'#ede9fe'},
-  'Blakeman'        : {short:'Blakeman',    color:'#0d9488', light:'#ccfbf1'}
+  'Blakeman'        : {short:'Blakeman',    color:'#0d9488', light:'#ccfbf1'},
+  'Schneider'       : {short:'Schneider',   color:'#ca8a04', light:'#fef9c3'}
 };
 const DSH_FALLBACK = {short:'Other', color:'#78716c', light:'#f5f5f4'};
 function dshCar(name){

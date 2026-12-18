@@ -169,6 +169,14 @@ body.transfer-active #panel-transfer .field textarea:focus {
 
 /* Data backup menu button (right side of nav) */
 .nav-data-menu { margin-left: auto; }
+.fy-banner{position:sticky;top:0;z-index:900;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 18px;background:linear-gradient(90deg,#7c2d12,#b45309);color:#fff;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.fy-banner span{opacity:.9}.fy-banner button{margin-left:auto;background:#fff;color:#7c2d12;border:0;border-radius:7px;padding:6px 12px;font-weight:700;cursor:pointer}
+.fy-row,.fy-start{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:12px;margin-bottom:8px}
+.fy-row.here{border-color:#b91c1c;background:#fff7f7}.fy-yr{font-size:15px;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:8px}
+.fy-sub{font-size:12px;color:#64748b;margin-top:3px;line-height:1.4}.fy-btns{display:flex;gap:6px;align-items:center}
+.fy-tag{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px}.fy-act{background:#dcfce7;color:#15803d}.fy-open{background:#fef3c7;color:#92400e}.fy-cl{background:#e2e8f0;color:#475569}
+.fy-b{white-space:nowrap;border:0;border-radius:8px;padding:7px 12px;font-weight:700;font-size:12.5px;cursor:pointer;background:#0f172a;color:#fff}.fy-b.ghost{background:#f1f5f9;color:#334155;border:1px solid #e2e8f0}
+.fy-b.danger{background:#b91c1c}.fy-b:disabled{opacity:.45;cursor:not-allowed}.fy-here{font-size:12px;font-weight:700;color:#b91c1c}
 .nav-data-btn {
   display: flex; align-items: center; gap: 7px;
   padding: 18px 14px;
@@ -2837,12 +2845,26 @@ html.jsl-locked, html.jsl-locked body{ overflow:hidden !important; }
       <span class="fx-toggle-pip" aria-hidden="true"></span>
       <span id="fx-toggle-lbl">Effects</span>
     </button>
+    <button class="nav-data-btn fy-nav-btn" id="fy-btn" type="button" onclick="fyOpenMenu()" title="Year — open past years or start a new one">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span id="fy-btn-lbl">2026</span>
+    </button>
     <button class="nav-data-btn" onclick="openDataMenu()" title="Backup / Restore data">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0018 0V5"/><path d="M3 12a9 3 0 0018 0"/></svg>
       Data
     </button>
   </div>
 </nav>
+<div id="fy-banner" class="fy-banner" style="display:none"></div>
+<div class="data-modal-overlay" id="fy-modal" onclick="if(event.target===this)fyCloseMenu()">
+  <div class="data-modal">
+    <div class="data-modal-hd">
+      <div><div class="data-modal-title">Years</div><div class="data-modal-status">Each year is kept separately. Nothing is ever deleted.</div></div>
+      <button class="data-modal-close" onclick="fyCloseMenu()" aria-label="Close">×</button>
+    </div>
+    <div class="data-modal-body" id="fy-modal-body"></div>
+  </div>
+</div>
 
 <!-- DATA BACKUP MODAL -->
 <div class="data-modal-overlay" id="data-modal" onclick="if(event.target===this)closeDataMenu()">
@@ -2880,6 +2902,15 @@ html.jsl-locked, html.jsl-locked body{ overflow:hidden !important; }
         <div class="data-modal-text">
           <div class="data-modal-action-title">Recover Transfers from Local Cache</div>
           <div class="data-modal-action-sub">If transfers disappeared from the cloud, this reads them from your browser's local cache and re-syncs them to Supabase.</div>
+        </div>
+      </button>
+      <button class="data-modal-action" onclick="fyOpenMenu()">
+        <div class="data-modal-icon" style="background:#ede9fe;color:#6d28d9;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        </div>
+        <div class="data-modal-text">
+          <div class="data-modal-action-title">Years &amp; Start New Year</div>
+          <div class="data-modal-action-sub">Open a past year (e.g. 2026) for follow-up, close it when settled, or start the new year at zero. Nothing is deleted.</div>
         </div>
       </button>
       <button class="data-modal-action danger" onclick="resetToFactoryData();closeDataMenu()">
@@ -4613,6 +4644,7 @@ window._jslBoot = async () => {
   updateHeaderStats();
   updateNavBadges();
   updatePreview();
+  fyInitUI();
 
   // ── ONE-TIME DATA FIX: Transfer dates ──────────────────
   // Transfers saved via the app used `date = new Date().toISOString().slice(0,10)` (today)
@@ -6568,7 +6600,7 @@ function executeExport(){
 
   // SUMMARY SHEET
   const summaryData=[
-    ['JSL Foods Inc. — Freight Control Report 2026'],
+    ['JSL Foods Inc. — Freight Control Report '+fyView()],
     ['Generated: '+new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})],
     [''],
     ['SUMMARY METRICS'],
@@ -6622,10 +6654,11 @@ function executeExport(){
 
   // MONTHLY TABS
   const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
-  months.forEach((m,mi)=>{
+  const _yrs=[...new Set(inbound.map(s=>new Date((s.puDate||s.date)+'T00:00:00').getFullYear()).filter(y=>y>2000))].sort();
+  _yrs.forEach(_yr=>months.forEach((m,mi)=>{
     const mRows=inbound.filter(s=>{
       const d=new Date((s.puDate||s.date)+'T00:00:00');
-      return d.getMonth()===mi&&d.getFullYear()===2026;
+      return d.getMonth()===mi&&d.getFullYear()===_yr;
     });
     if(!mRows.length)return;
     const hdr=['#','PU Date','P.O.','Vendor','Type','Carrier','Rate ($)','Savings ($)','Status'];
@@ -6634,8 +6667,8 @@ function executeExport(){
     data.push(['','','','','','Total',...[mRows.reduce((a,r)=>a+(r.approvedAmt||0),0).toFixed(2),mRows.reduce((a,r)=>a+(r.saving||0),0).toFixed(2)],'']);
     const ws=XLSX.utils.aoa_to_sheet(data);
     ws['!cols']=[{wch:4},{wch:12},{wch:10},{wch:20},{wch:6},{wch:20},{wch:10},{wch:10},{wch:10}];
-    XLSX.utils.book_append_sheet(wb,ws,m.slice(0,3)+' 2026');
-  });
+    XLSX.utils.book_append_sheet(wb,ws,m.slice(0,3)+' '+_yr);
+  }));
 
   XLSX.writeFile(wb,'JSL_Foods_Freight_Report_'+new Date().toISOString().slice(0,10)+'.xlsx');
   closeModal('modal-export');
@@ -6996,7 +7029,7 @@ function buildSnapshot(){
   // Strip packingSlip.image (base64) ONLY when imageUrl is already set (image is in Storage).
   // If there's no imageUrl yet (migration pending or upload failed), keep the base64 so
   // the image isn't lost. Yaki strips it separately before building the system prompt.
-  const cleanTransfers = transfers.map(t => {
+  const cleanTransfers = _fyAllT().map(t => {
     if (!t.packingSlip || !t.packingSlip.image || !t.packingSlip.imageUrl) return t;
     const { image, imageMimeType, ...psRest } = t.packingSlip;
     return { ...t, packingSlip: psRest };
@@ -7004,17 +7037,27 @@ function buildSnapshot(){
   return{
     schemaVersion:STORAGE_SCHEMA_VERSION,
     savedAt:new Date().toISOString(),
-    shipments:shipments,
+    shipments:_fyAllS(),
     transfers:cleanTransfers,
     vendors:vendors,
     nextId:nextId,
     nextTrId:nextTrId,
+    fiscalYears:fyConfig(),
   };
 }
 
 // ── Save: localStorage + Supabase ──────────────────────
 function saveToStorage(){
   if(!_storageReady)return;
+  // Closed (read-only) year: undo the change instead of saving it.
+  if(_syncBase&&fyIsClosed(fyView())&&_stateStr(_currentState())!==_stateStr(_syncBase)){
+    const b=JSON.parse(JSON.stringify(_syncBase));
+    vendors=b.vendors||vendors;nextId=b.nextId||nextId;nextTrId=b.nextTrId||nextTrId;
+    _fyPartition(b.shipments,b.transfers);
+    _refreshAfterMerge();
+    showToast(fyView()+' is closed (read-only) — change not saved. Reopen it from the Year menu.','warn');
+    return;
+  }
   flashSaveStatus('saving');
   // 1. Always save to localStorage (fast local cache)
   try{
@@ -7110,13 +7153,15 @@ function _mergeState(base,local,remote){
   };
   m.nextId=Math.max(+local.nextId||0,+remote.nextId||0,maxId(m.shipments)+1);
   m.nextTrId=Math.max(+local.nextTrId||0,+remote.nextTrId||0,maxId(m.transfers)+1);
+  m.fiscalYears=_fyMergeCfg(base,local.fiscalYears,remote.fiscalYears);
   return m;
 }
 function _stateStr(st){
   return _stableStr({s:(st.shipments||[]).map(_recStr),t:(st.transfers||[]).map(_recStr),v:(st.vendors||[]).map(_recStr)});
 }
 function _currentState(){
-  return{shipments,transfers,vendors,nextId,nextTrId};
+  _fyStampNew();
+  return{shipments:_fyAllS(),transfers:_fyAllT(),vendors,nextId,nextTrId,fiscalYears:fyConfig()};
 }
 function _setSyncBase(state,version){
   _syncBase=JSON.parse(JSON.stringify(state));
@@ -7128,6 +7173,7 @@ function _refreshAfterMerge(){
     populateVendorSelect();populateCompareSel();renderHistory();renderVendors();
     if(typeof renderTransfers==='function')renderTransfers();
     updateHeaderStats();updateNavBadges();
+    if(typeof fyInitUI==='function')fyInitUI();
   }catch(e){console.warn('[Sync] refresh after merge failed:',e);}
 }
 
@@ -7163,7 +7209,7 @@ async function _saveToSupabase(opts){
       continue;
     }
     if(remoteChanged){
-      shipments=merged.shipments;transfers=merged.transfers;vendors=merged.vendors;
+      _fyAdoptBest(merged.fiscalYears);_fyPartition(merged.shipments,merged.transfers);vendors=merged.vendors;
       nextId=merged.nextId;nextTrId=merged.nextTrId;
       try{localStorage.setItem(STORAGE_KEY,JSON.stringify(buildSnapshot()));}catch(e){}
       _refreshAfterMerge();
@@ -7185,7 +7231,7 @@ async function _pullRemoteChanges(){
     if(error||!row||!row.value||_sameVer(row.updated_at,_syncVersion)||_saveInProgress)return;
     const merged=_mergeState(_syncBase,_currentState(),row.value);
     const localPending=_stateStr(_currentState())!==_stateStr(_syncBase);
-    shipments=merged.shipments;transfers=merged.transfers;vendors=merged.vendors;
+    _fyAdoptBest(merged.fiscalYears);_fyPartition(merged.shipments,merged.transfers);vendors=merged.vendors;
     nextId=merged.nextId;nextTrId=merged.nextTrId;
     _setSyncBase(row.value,row.updated_at);
     if(typeof _migrateLoadedData==='function')_migrateLoadedData();
@@ -7217,6 +7263,207 @@ function _migrateLoadedData(){
     s.savingType  = cls.type;
   });
 }
+// ═══════════════════════════════════════════════════════════════════════
+//  FISCAL YEARS — year archive (added Dec 2026)
+//  Every shipment and transfer belongs to one year. NOTHING IS EVER DELETED:
+//  all years stay in the same app_state row. This tab only SHOWS one year at
+//  a time; records of the other years are kept aside in _fyHiddenS/_fyHiddenT
+//  and are always written back on every save (see _currentState/buildSnapshot).
+//  Year of a record: its `year` field, else by id (ids keep counting across
+//  years: fyYearStarts[2027].s = first shipment id of 2027), else 2026.
+// ═══════════════════════════════════════════════════════════════════════
+const FY_BASE_YEAR=2026;
+const FY_VIEW_KEY='jsl_fy_view';
+let fyActiveYear=FY_BASE_YEAR;  // the year new records go into
+let fyYearStarts={};            // {"2027":{s:firstShipmentId,t:firstTransferId,at:ISO}}
+let fyClosedYears=[];           // years made read-only (can be reopened)
+let fyViewYear=null;            // year shown in this tab (null = active year)
+let _fyHiddenS=[],_fyHiddenT=[];
+let _fyBusy=false;
+try{const v=+sessionStorage.getItem(FY_VIEW_KEY);if(v>=FY_BASE_YEAR)fyViewYear=v;}catch(e){}
+
+function fyView(){
+  const v=fyViewYear||fyActiveYear;
+  return (v>=FY_BASE_YEAR&&v<=fyActiveYear)?v:fyActiveYear;
+}
+function fyIsClosed(y){return fyClosedYears.indexOf(+y)>=0;}
+function fyConfig(){return{activeYear:fyActiveYear,yearStarts:JSON.parse(JSON.stringify(fyYearStarts)),closedYears:fyClosedYears.slice()};}
+function _fyValidCfg(c){return c&&typeof c==='object'&&+c.activeYear>=FY_BASE_YEAR;}
+function _fyAdopt(c){
+  if(!_fyValidCfg(c))return;
+  fyActiveYear=+c.activeYear;
+  fyYearStarts=(c.yearStarts&&typeof c.yearStarts==='object')?JSON.parse(JSON.stringify(c.yearStarts)):{};
+  fyClosedYears=Array.isArray(c.closedYears)?c.closedYears.map(Number).filter(y=>y>=FY_BASE_YEAR&&y<+c.activeYear):[];
+}
+// Keep the most advanced config (a year change made elsewhere wins over an older copy).
+function _fyAdoptBest(...cfgs){
+  let best=null;
+  cfgs.forEach(c=>{if(_fyValidCfg(c)&&(!best||+c.activeYear>+best.activeYear))best=c;});
+  if(best&&+best.activeYear>=fyActiveYear)_fyAdopt(best);
+}
+function _fyMergeCfg(base,local,remote){
+  const l=_fyValidCfg(local)?local:null,r=_fyValidCfg(remote)?remote:null;
+  if(!l)return r||fyConfig();if(!r)return l;
+  if(+l.activeYear!==+r.activeYear)return +l.activeYear>+r.activeYear?l:r;
+  return _stableStr(l)!==_stableStr(base&&base.fiscalYears||{})?l:r;
+}
+function fyRecYear(r,kind,starts){
+  if(r&&r.year!=null&&+r.year>=FY_BASE_YEAR)return +r.year;
+  const st=starts||fyYearStarts,id=+(r&&r.id)||0;let y=FY_BASE_YEAR;
+  Object.keys(st).map(Number).sort((a,b)=>a-b).forEach(Y=>{const s=st[Y];if(s&&id>=+s[kind])y=Y;});
+  return y;
+}
+// Split FULL lists: this year's records into shipments/transfers, the rest aside.
+function _fyPartition(fullS,fullT){
+  const vy=fyView();
+  const S=Array.isArray(fullS)?fullS:[],T=Array.isArray(fullT)?fullT:[];
+  shipments=S.filter(r=>fyRecYear(r,'s')===vy);
+  _fyHiddenS=S.filter(r=>fyRecYear(r,'s')!==vy);
+  transfers=T.filter(r=>fyRecYear(r,'t')===vy);
+  _fyHiddenT=T.filter(r=>fyRecYear(r,'t')!==vy);
+}
+function _fyAllS(){return shipments.concat(_fyHiddenS);}
+function _fyAllT(){return transfers.concat(_fyHiddenT);}
+// Records created in this tab (not yet in the database) get the year being viewed.
+function _fyStampNew(){
+  const bs=new Set(((_syncBase&&_syncBase.shipments)||[]).map(r=>+r.id));
+  const bt=new Set(((_syncBase&&_syncBase.transfers)||[]).map(r=>+r.id));
+  const vy=fyView();
+  shipments.forEach(r=>{if(r&&r.year==null&&!bs.has(+r.id))r.year=vy;});
+  transfers.forEach(r=>{if(r&&r.year==null&&!bt.has(+r.id))r.year=vy;});
+}
+async function _fyFetchCfgRow(){
+  if(!_sb)return null;
+  try{
+    const{data,error}=await _sb.from('app_meta').select('value').eq('key','fiscal_years').maybeSingle();
+    if(error){console.warn('[FY] config read failed:',error);return null;}
+    return data&&data.value||null;
+  }catch(e){console.warn('[FY] config read failed:',e);return null;}
+}
+async function _fyWriteCfgRow(){
+  const{error}=await _sb.from('app_meta').upsert({key:'fiscal_years',value:fyConfig(),updated_at:new Date().toISOString()});
+  if(error)throw error;
+}
+function _fyCounts(kind,list){
+  const m={};(list||[]).forEach(r=>{const y=fyRecYear(r,kind);m[y]=(m[y]||0)+1;});return m;
+}
+function _fyWaitIdle(){
+  return new Promise(res=>{const t0=Date.now();(function w(){if((!_saveInProgress&&!_savePending)||Date.now()-t0>20000)return res();setTimeout(w,150);})();});
+}
+async function fySetView(y){
+  y=+y;if(!(y>=FY_BASE_YEAR&&y<=fyActiveYear))return;
+  try{if(y===fyActiveYear)sessionStorage.removeItem(FY_VIEW_KEY);else sessionStorage.setItem(FY_VIEW_KEY,String(y));}catch(e){}
+  showToast('Opening '+y+'…','info');
+  await _fyWaitIdle();
+  location.reload(); // every panel (map, payments, voice, Yaki) reloads for that year
+}
+
+// ── START NEW YEAR (the button) ─────────────────────────────────────────
+async function fyStartNewYear(){
+  if(_fyBusy)return;
+  const cur=fyActiveYear,next=cur+1;
+  const calYear=new Date().getFullYear();
+  if(next>calYear+1){alert(next+' can only be started once it is '+(next-1)+' or later.');return;}
+  if(!_sb||!_supabaseOk){alert('The cloud database is not connected right now. Reload the page and try again — nothing was changed.');return;}
+  if(fyView()!==cur){alert('Go back to '+cur+' first (Year menu), then start '+next+'.');return;}
+  const s1=_fyAllS().length,t1=_fyAllT().length;
+  if(!confirm('START '+next+'\n\n'
+    +'• All '+cur+' data is kept — nothing is deleted.\n'
+    +'• '+cur+' moves to the Year menu and stays OPEN for arrivals, invoices and payments.\n'
+    +'• The main screen starts '+next+' at 0 shipments, 0 cost, 0 transfers.\n'
+    +'• A backup is saved first (cloud copy + a .json download).\n\n'
+    +'Right now: '+s1+' shipments, '+t1+' transfers.\n\nContinue?'))return;
+  if(prompt('Type '+next+' to confirm:')!==String(next)){showToast('Cancelled — nothing changed','info');return;}
+  _fyBusy=true;
+  try{
+    showToast('Preparing '+next+'… do not close this tab','info');
+    await _fyWaitIdle();
+    await _pullRemoteChanges();      // start from the latest data in the database
+    await _fyWaitIdle();
+    const remoteCfg=await _fyFetchCfgRow();
+    if(_fyValidCfg(remoteCfg)&&+remoteCfg.activeYear>=next){
+      _fyAdopt(remoteCfg);alert(next+' was already started from another device. Reloading.');location.reload();return;
+    }
+    const before=_fyAllS().map(r=>+r.id),beforeT=_fyAllT().map(r=>+r.id);
+    // 1) Backups: cloud copy (must succeed) + .json download + daily backup function
+    const snap=buildSnapshot();
+    const{error:bErr}=await _sb.from('app_meta').upsert({key:'backup_before_'+next,value:snap,updated_at:new Date().toISOString()});
+    if(bErr)throw new Error('Cloud backup failed ('+(bErr.message||bErr)+'). Nothing was changed.');
+    try{exportData();}catch(e){}
+    // 2) Tag every existing record with its year (adds a field; removes nothing)
+    _fyAllS().forEach(r=>{if(r.year==null)r.year=fyRecYear(r,'s');});
+    _fyAllT().forEach(r=>{if(r.year==null)r.year=fyRecYear(r,'t');});
+    // 3) New year starts at the next ids (numbers keep counting)
+    fyYearStarts[next]={s:nextId,t:nextTrId,at:new Date().toISOString()};
+    fyActiveYear=next;fyViewYear=null;
+    try{sessionStorage.removeItem(FY_VIEW_KEY);}catch(e){}
+    await _saveToSupabase();          // app_state (also carries fiscalYears)
+    await _fyWriteCfgRow();           // separate copy of the year settings
+    // 4) Verify every record is still in the database
+    const{data:row,error:vErr}=await _sb.from('app_meta').select('value').eq('key','app_state').maybeSingle();
+    if(vErr||!row||!row.value)throw new Error('Saved, but could not re-read to verify. Your backup is safe; reload and check.');
+    const ids=new Set((row.value.shipments||[]).map(r=>+r.id)),idsT=new Set((row.value.transfers||[]).map(r=>+r.id));
+    const miss=before.filter(i=>!ids.has(i)).length+beforeT.filter(i=>!idsT.has(i)).length;
+    if(miss)throw new Error(miss+' record(s) missing after save — restore from backup "backup_before_'+next+'".');
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(buildSnapshot()));}catch(e){}
+    alert('✓ '+next+' started.\n\nVerified: all '+before.length+' shipments and '+beforeT.length+' transfers are kept.\n'+cur+' is in the Year menu, open for follow-up.');
+    location.reload();
+  }catch(e){
+    console.error('[FY] start new year failed:',e);
+    alert('Could not start '+next+': '+(e.message||e));
+  }finally{_fyBusy=false;}
+}
+async function fyToggleClosed(y){
+  y=+y;if(y>=fyActiveYear)return;
+  const closing=!fyIsClosed(y);
+  if(closing&&!confirm('Close '+y+'?\n\nIt becomes read-only: you can still view, search and export it, but no changes are saved. Nothing is deleted, and you can reopen it any time.'))return;
+  const prev=fyClosedYears.slice();
+  fyClosedYears=closing?fyClosedYears.concat([y]):fyClosedYears.filter(x=>x!==y);
+  try{await _fyWriteCfgRow();await _saveToSupabase();showToast(y+(closing?' closed (read-only)':' reopened'),'success');fyRenderMenu();fyRefreshBanner();}
+  catch(e){fyClosedYears=prev;showToast('Could not save: '+(e.message||e),'error');}
+}
+
+// ── UI ──────────────────────────────────────────────────────────────────
+function fyOpenMenu(){closeDataMenu&&closeDataMenu();fyRenderMenu();document.getElementById('fy-modal')?.classList.add('open');}
+function fyCloseMenu(){document.getElementById('fy-modal')?.classList.remove('open');}
+function fyRenderMenu(){
+  const body=document.getElementById('fy-modal-body');if(!body)return;
+  const cS=_fyCounts('s',_fyAllS()),cT=_fyCounts('t',_fyAllT());
+  let html='';
+  for(let y=fyActiveYear;y>=FY_BASE_YEAR;y--){
+    const act=y===fyActiveYear,cl=fyIsClosed(y),here=y===fyView();
+    const st=act?'<span class="fy-tag fy-act">Active year</span>':cl?'<span class="fy-tag fy-cl">Closed · read-only</span>':'<span class="fy-tag fy-open">Open for follow-up</span>';
+    html+=`<div class="fy-row${here?' here':''}"><div><div class="fy-yr">${y} ${st}</div><div class="fy-sub">${cS[y]||0} shipments · ${cT[y]||0} transfers</div></div><div class="fy-btns">`
+      +(here?'<span class="fy-here">Showing</span>':`<button class="fy-b" onclick="fySetView(${y})">Open</button>`)
+      +(act?'':`<button class="fy-b ghost" onclick="fyToggleClosed(${y})">${cl?'Reopen':'Close year'}</button>`)
+      +'</div></div>';
+  }
+  const next=fyActiveYear+1,can=next<=new Date().getFullYear()+1;
+  html+=`<div class="data-modal-sep"></div><div class="fy-start"><div><div class="fy-yr">Start ${next}</div><div class="fy-sub">Archives ${fyActiveYear} (nothing is deleted) and starts ${next} at zero. Backup first, then verified.</div></div>`
+    +`<button class="fy-b danger" ${can?'':'disabled title="Available from '+(next-1)+'"'} onclick="fyStartNewYear()">Start ${next}</button></div>`;
+  body.innerHTML=html;
+}
+function fyRefreshBanner(){
+  const vy=fyView(),b=document.getElementById('fy-banner'),lbl=document.getElementById('fy-btn-lbl');
+  if(lbl)lbl.textContent=vy;
+  document.title='JSL Foods — Freight Command Center '+vy;
+  if(!b)return;
+  if(vy===fyActiveYear){b.style.display='none';document.body.classList.remove('fy-past');return;}
+  document.body.classList.add('fy-past');
+  b.style.display='flex';
+  b.innerHTML=fyIsClosed(vy)
+    ?`<b>Viewing ${vy} — closed (read-only).</b><span>You can search and export. Changes are not saved.</span><button onclick="fySetView(${fyActiveYear})">Back to ${fyActiveYear}</button>`
+    :`<b>Viewing ${vy} archive.</b><span>Still open: update arrivals, invoices and payments. Anything new created here counts as ${vy}.</span><button onclick="fySetView(${fyActiveYear})">Back to ${fyActiveYear}</button>`;
+}
+function fyFillMonthSelect(){
+  const sel=document.getElementById('hist-month');if(!sel)return;
+  const vy=fyView(),keep=sel.value;
+  const M=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  sel.innerHTML='<option value="">All months</option>'+M.map(m=>`<option>${m} ${vy}</option>`).join('');
+  if([...sel.options].some(o=>o.value===keep))sel.value=keep;
+}
+function fyInitUI(){fyRefreshBanner();fyFillMonthSelect();}
+
 // ── Load: Supabase first → localStorage fallback → SEED ──
 async function loadFromSupabase(){
   if(!_sb){_supabaseOk=false;return false;}
@@ -7259,7 +7506,9 @@ async function loadFromSupabase(){
         }
       }
 
-      console.log('✓ Loaded from Supabase:',shipments.length,'shipments,',transfers.length,'transfers');
+      _fyAdoptBest(state.fiscalYears,await _fyFetchCfgRow());
+      _fyPartition(shipments,transfers);
+      console.log('✓ Loaded from Supabase:',shipments.length,'shipments,',transfers.length,'transfers','(year '+fyView()+')');
       _migrateLoadedData();
       return true;
     }
@@ -7283,6 +7532,8 @@ function loadFromStorage(){
     if(Array.isArray(data.vendors))vendors=data.vendors;
     if(typeof data.nextId==='number'&&data.nextId>0)nextId=data.nextId;
     if(typeof data.nextTrId==='number'&&data.nextTrId>0)nextTrId=data.nextTrId;
+    _fyAdoptBest(data.fiscalYears);
+    _fyPartition(shipments,transfers);
     _migrateLoadedData();
     _storageReady=true;
     return true;
@@ -7333,6 +7584,8 @@ function importData(file){
       vendors=Array.isArray(data.vendors)?data.vendors:vendors;
       if(typeof data.nextId==='number'&&data.nextId>0)nextId=data.nextId;
       if(typeof data.nextTrId==='number'&&data.nextTrId>0)nextTrId=data.nextTrId;
+      _fyAdoptBest(data.fiscalYears);
+      _fyPartition(shipments,transfers);
       // Show uploading state
       flashSaveStatus('saving');
       showToast('Uploading to Supabase…','info');
@@ -7377,6 +7630,7 @@ async function resetToFactoryData(){
   transfers=[];
   nextId=32;
   nextTrId=1;
+  _fyPartition(shipments,transfers);
   flashSaveStatus('saving');
   if(_supabaseOk){
     try{
@@ -7417,7 +7671,7 @@ async function recoverTransfersFromCache(){
     }
     const msg=`Found ${lsData.transfers.length} transfer record(s) in your browser cache.\n\nThis will restore those transfers and sync them to Supabase.\n\nContinue?`;
     if(!confirm(msg))return;
-    transfers=lsData.transfers;
+    _fyPartition(_fyAllS(),lsData.transfers);
     if(typeof lsData.nextTrId==='number'&&lsData.nextTrId>nextTrId)nextTrId=lsData.nextTrId;
     // Sync to Supabase
     flashSaveStatus('saving');
@@ -11478,6 +11732,12 @@ function renderDashboard(){
             results.shipmentsFlat=Array.isArray(state.shipments)?state.shipments:[];
             results.vendorsFlat  =Array.isArray(state.vendors)  ?state.vendors  :[];
             results.transfersFlat=Array.isArray(state.transfers)?state.transfers:[];
+            // Only the year being viewed (see FISCAL YEARS)
+            if(typeof fyRecYear==='function'){
+              const _st=(state.fiscalYears&&state.fiscalYears.yearStarts)||fyYearStarts,_vy=fyView();
+              results.shipmentsFlat=results.shipmentsFlat.filter(r=>fyRecYear(r,'s',_st)===_vy);
+              results.transfersFlat=results.transfersFlat.filter(r=>fyRecYear(r,'t',_st)===_vy);
+            }
           }
         }
       }

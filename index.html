@@ -10208,7 +10208,8 @@ function _dshTkGlyph(kind, dir, phase, anim, colour){
 
 /* shared gradients + one symbol per kind × direction × phase */
 function dshTruckDefs(){
-  var reduced = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // trucks always move (Dec 2026): the board's Pause button is the control,
+  // not the Windows "Animation effects" setting, which used to freeze them
   var s = ''
     + '<linearGradient id="fxTkGloss" x1="0" y1="0" x2="0" y2="1">'
     +   '<stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/>'
@@ -10222,7 +10223,7 @@ function dshTruckDefs(){
   ['in', 'tr'].forEach(function(k){
     ['e', 'w'].forEach(function(d){
       for (var p = 0; p < DSH_TK_PHASES; p++)
-        s += '<symbol id="fxTk-' + k + '-' + p + '-' + d + '" overflow="visible">' + _dshTkGlyph(k, d, p, !reduced, null) + '</symbol>';
+        s += '<symbol id="fxTk-' + k + '-' + p + '-' + d + '" overflow="visible">' + _dshTkGlyph(k, d, p, true, null) + '</symbol>';
     });
   });
   return s;
@@ -10628,7 +10629,6 @@ function dshPlaceTruck(el, a, u, scale){
 function dshStartLoop(){
   const host = document.getElementById('dsh-pulses');
   if(!host) return;
-  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // cap the number of simultaneous pulses so a big month stays smooth
   const CAP = 26;
@@ -10640,9 +10640,7 @@ function dshStartLoop(){
   let inner = '';
   picks.forEach((a,i) => {
     const lateCls = (DSH.view === 'transit' && a.plan && a.plan.late && a.plan.daysLeft < 0) ? ' late' : '';
-    let glyph = dshTruckSvg(a.color, a.kind);
-    // honour the OS setting by removing the animation nodes outright
-    if(reduced) glyph = glyph.replace(/<animateTransform[^>]*\/>/g, '').replace(/<animate\b[^>]*\/>/g, '');
+    const glyph = dshTruckSvg(a.color, a.kind);
     inner += '<g class="dsh-pulse' + lateCls + '" id="dsh-pl-' + i + '">' + glyph + '</g>';
   });
   host.innerHTML = inner;
@@ -10655,9 +10653,9 @@ function dshStartLoop(){
   // until the first animation frame lands, which flashes in the corner.
   DSH.pulses.forEach(p => { if(p.el) dshPlaceTruck(p.el, p.a, p.t); });
 
-  // In the In-Transit view the trucks are not a decoration — each one is
-  // parked at the share of the trip that has actually elapsed, so the board
-  // reads as a position report rather than an animation.
+  // In the In-Transit view each truck drives from its pickup to the share of
+  // the trip that has actually elapsed (p.stop), waits there, then repeats.
+  // It never goes past its real position; Pause parks every truck on it.
   if(DSH.view === 'transit'){
     // Loads that have arrived all resolve to the same endpoint, so several
     // trucks would stack into an unreadable blob at a busy plant. Fan the
@@ -10669,7 +10667,9 @@ function dshStartLoop(){
       if(!plan || plan.progress == null){
         // no pickup date on the record — park it at the origin and say so
         p.el.setAttribute('opacity', '0.28');
-        dshPlaceTruck(p.el, p.a, 0.02, 1.35);
+        // (it only rolls a little at the pickup: we do not know how far it is)
+        p.stop = 0.12; p.op = 0.28; p.t = p.stop; p.hold = 60;
+        dshPlaceTruck(p.el, p.a, p.stop, 1.35);
         return;
       }
       let u = plan.progress;
@@ -10679,26 +10679,41 @@ function dshStartLoop(){
         u = Math.max(0.55, 0.97 - nth * 0.06);
       }
       p.el.setAttribute('opacity', '1');
+      u = Math.max(0.08, u);               // just picked up (0%): a short roll at the pickup, so it moves too
+      p.stop = u; p.op = 1; p.t = u; p.hold = 60 + (p.a.seed * 37) % 120;
       dshPlaceTruck(p.el, p.a, u, 1.35);   // the subject of this view — draw it big enough to read
     });
-    return;   // no animation loop in this view
   }
 
   if(DSH.rafOn) return;
   DSH.rafOn = true;
   (function frame(){
     if(!document.getElementById('dsh-pulses')){ DSH.rafOn = false; return; }
-    // In the In-Transit view the trucks are a position report, not an
-    // animation — the loop must leave them exactly where progress put them.
-    if(DSH.playing && !reduced && DSH.view !== 'transit'){
-      DSH.pulses.forEach(p => {
-        if(!p.el) return;
-        p.t += p.sp * DSH.speed; if(p.t > 1) p.t = 0;
-        dshPlaceTruck(p.el, p.a, p.t);
-        p.el.setAttribute('opacity', (p.t < .06 || p.t > .94) ? '0.15' : '0.95');
-      });
-    }
-    requestAnimationFrame(frame);
+    requestAnimationFrame(frame);   // first, so one bad frame can never stop the convoy
+    const transit = DSH.view === 'transit';
+    DSH.pulses.forEach(p => {
+      if(!p.el) return;
+      if(transit){
+        if(p.stop == null) return;
+        if(!DSH.playing){
+          if(p.t !== p.stop){ p.t = p.stop; p.hold = 60; dshPlaceTruck(p.el, p.a, p.t, 1.35); p.el.setAttribute('opacity', p.op); }
+          return;
+        }
+        if(p.t >= p.stop){                      // at its real position: wait ~3 s, then drive it again
+          p.hold -= DSH.speed;
+          if(p.hold > 0) return;
+          p.t = 0; p.hold = 180;
+        }
+        p.t = Math.min(p.stop, p.t + p.sp * DSH.speed);
+        dshPlaceTruck(p.el, p.a, p.t, 1.35);
+        p.el.setAttribute('opacity', (p.op * Math.min(1, 0.15 + p.t / 0.06)).toFixed(2));
+        return;
+      }
+      if(!DSH.playing) return;
+      p.t += p.sp * DSH.speed; if(p.t > 1) p.t = 0;
+      dshPlaceTruck(p.el, p.a, p.t);
+      p.el.setAttribute('opacity', (p.t < .06 || p.t > .94) ? '0.15' : '0.95');
+    });
   })();
 }
 
@@ -13006,7 +13021,7 @@ CRITICAL OUTPUT RULES — answers must be clean, scannable and ACTION-READY:
       T.inner.style.transform = 'rotate(' + deg.toFixed(1) + 'deg) scale(' + k.toFixed(2) + ',' + (w ? -k : k).toFixed(2) + ')';
       T.el.style.opacity = (T.t < .04 || T.t > .96) ? '.25' : '1';
     }
-    function motion(){ return fxOn() && !reduced() && DSH.playing !== false; }
+    function motion(){ return DSH.playing !== false; }          // same rule as the board: Pause is the control
     function loop(){
       raf = 0;
       if (!map || !WORLD.on || !live || !motion()) return;

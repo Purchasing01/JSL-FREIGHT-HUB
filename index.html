@@ -2627,6 +2627,34 @@ html.jsl-locked, html.jsl-locked body{ overflow:hidden !important; }
         </form>
       </div>
 
+      <div class="jsl-gate-step" data-step="password">
+        <div class="jsl-gate-sub">Enter the team password for <b>purchasing@jslfoods.com</b>.</div>
+        <form class="jsl-gate-form" id="jsl-form-pw" novalidate>
+          <input type="email" name="username" autocomplete="username" value="purchasing@jslfoods.com" readonly hidden>
+          <label class="jsl-gate-label" for="jsl-pw">Password</label>
+          <input class="jsl-gate-input" id="jsl-pw" type="password" autocomplete="current-password" required>
+          <div class="jsl-gate-msg" id="jsl-msg-pw" role="alert"></div>
+          <button class="jsl-gate-btn" id="jsl-btn-pw" type="submit">Sign in</button>
+          <div class="jsl-gate-links">
+            <button type="button" class="jsl-gate-link" id="jsl-pw-back">Use a different email</button>
+            <button type="button" class="jsl-gate-link" id="jsl-pw-reset">Set or reset password</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="jsl-gate-step" data-step="setpw">
+        <div class="jsl-gate-sub">Choose the team password for <b>purchasing@jslfoods.com</b>.<br>At least 10 characters.</div>
+        <form class="jsl-gate-form" id="jsl-form-setpw" novalidate>
+          <input type="email" name="username" autocomplete="username" value="purchasing@jslfoods.com" readonly hidden>
+          <label class="jsl-gate-label" for="jsl-newpw">New password</label>
+          <input class="jsl-gate-input" id="jsl-newpw" type="password" autocomplete="new-password" required>
+          <label class="jsl-gate-label" for="jsl-newpw2">Repeat password</label>
+          <input class="jsl-gate-input" id="jsl-newpw2" type="password" autocomplete="new-password" required>
+          <div class="jsl-gate-msg" id="jsl-msg-setpw" role="alert"></div>
+          <button class="jsl-gate-btn" id="jsl-btn-setpw" type="submit">Save password and enter</button>
+        </form>
+      </div>
+
       <div class="jsl-gate-step on" data-step="loading">
         <div class="jg-loading"><span class="jg-loader" aria-hidden="true"></span>Checking your session…</div>
       </div>
@@ -15999,6 +16027,8 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
   var JSL_RE = /^[^@\s]+@jslfoods\.com$/i;
   var CACHE_KEY = 'jsl_freight_data_v1';
   var RESEND_SECS = 60;
+  var TEAM_EMAIL = 'purchasing@jslfoods.com';   // signs in with a shared password; everyone else gets an emailed code
+  var pwReset = false;                          // true while the team password is being set or reset
   var sb = (typeof _sb !== 'undefined') ? _sb : null;
   var booted = false, unlocking = false, isAdmin = false, pendingEmail = '', resendTimer = null;
   var accTab = 'users', accUsers = [], accLog = [];
@@ -16020,6 +16050,8 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i].getAttribute('data-step') === name);
     if (name === 'email') setTimeout(function(){ $('jsl-email').focus(); }, 60);
     if (name === 'code')  setTimeout(function(){ $('jsl-code').focus(); }, 60);
+    if (name === 'password') setTimeout(function(){ $('jsl-pw').focus(); }, 60);
+    if (name === 'setpw') setTimeout(function(){ $('jsl-newpw').focus(); }, 60);
   }
   function msg(id, text, kind){ var el = $(id); el.className = 'jsl-gate-msg' + (text ? ' ' + (kind || 'err') : ''); el.textContent = text || ''; }
   function busy(btn, on, label){
@@ -16054,11 +16086,69 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     if (r.error) throw r.error;
   }
 
+  /* ── team password (TEAM_EMAIL only) ─────────────────── */
+  function sendLabel(){ return $('jsl-email').value.trim().toLowerCase() === TEAM_EMAIL ? 'Continue' : 'Send sign-in code'; }
+  $('jsl-email').addEventListener('input', function(){ $('jsl-btn-send').textContent = sendLabel(); });
+
+  $('jsl-form-pw').addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    var pw = $('jsl-pw').value, btn = $('jsl-btn-pw');
+    if (btn.disabled) return;
+    msg('jsl-msg-pw', '');
+    if (!pw){ msg('jsl-msg-pw', 'Enter the password.'); return; }
+    busy(btn, true);
+    try {
+      var r = await sb.auth.signInWithPassword({ email: TEAM_EMAIL, password: pw });
+      if (r.error) throw r.error;
+      $('jsl-pw').value = '';
+      await unlock(r.data.session, 'sign_in');
+    } catch(e){
+      msg('jsl-msg-pw', /invalid login|invalid_credentials/i.test((e && (e.code + ' ' + e.message)) || '')
+        ? 'Wrong password. Check it and try again.' : friendly(e));
+    }
+    busy(btn, false, 'Sign in');
+  });
+  $('jsl-pw-back').addEventListener('click', function(){ $('jsl-pw').value = ''; msg('jsl-msg-pw', ''); step('email'); });
+  // Setting the password always requires a code sent to the purchasing mailbox
+  $('jsl-pw-reset').addEventListener('click', async function(){
+    var btn = this; btn.disabled = true; msg('jsl-msg-pw', '');
+    pwReset = true;
+    try {
+      await sendCode(TEAM_EMAIL);
+      pendingEmail = TEAM_EMAIL;
+      $('jsl-code-to').textContent = TEAM_EMAIL;
+      $('jsl-code').value = ''; msg('jsl-msg-code', '');
+      step('code'); startResendCountdown();
+    } catch(e){ pwReset = false; msg('jsl-msg-pw', friendly(e)); }
+    btn.disabled = false;
+  });
+  $('jsl-form-setpw').addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    var a = $('jsl-newpw').value, b = $('jsl-newpw2').value, btn = $('jsl-btn-setpw');
+    if (btn.disabled) return;
+    msg('jsl-msg-setpw', '');
+    if (a.length < 10){ msg('jsl-msg-setpw', 'Use at least 10 characters.'); return; }
+    if (a !== b){ msg('jsl-msg-setpw', 'The passwords do not match.'); return; }
+    busy(btn, true);
+    try {
+      var r = await sb.auth.updateUser({ password: a });
+      if (r.error && r.error.code !== 'same_password') throw r.error;
+      var s = await sb.auth.getSession();
+      if (!s.data.session) throw new Error('Your session expired. Refresh the page and try again.');
+      $('jsl-newpw').value = $('jsl-newpw2').value = '';
+      pwReset = false;
+      await unlock(s.data.session, 'sign_in');
+    } catch(e){ msg('jsl-msg-setpw', (e && e.message) || friendly(e)); }
+    busy(btn, false, 'Save password and enter');
+  });
+
   $('jsl-form-email').addEventListener('submit', async function(ev){
     ev.preventDefault();
     var email = $('jsl-email').value.trim().toLowerCase(), btn = $('jsl-btn-send');
     msg('jsl-msg-email', '');
     if (!isJsl(email)){ msg('jsl-msg-email', 'Use your @jslfoods.com work email.'); return; }
+    pwReset = false;
+    if (email === TEAM_EMAIL){ $('jsl-pw').value = ''; msg('jsl-msg-pw', ''); step('password'); return; }
     busy(btn, true);
     try {
       await sendCode(email);
@@ -16067,7 +16157,7 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
       $('jsl-code').value = ''; msg('jsl-msg-code', '');
       step('code'); startResendCountdown();
     } catch(e){ msg('jsl-msg-email', friendly(e)); }
-    busy(btn, false, 'Send sign-in code');
+    busy(btn, false, sendLabel());
   });
 
   $('jsl-form-code').addEventListener('submit', async function(ev){
@@ -16079,7 +16169,10 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     try {
       var r = await sb.auth.verifyOtp({ email: pendingEmail, token: code, type: 'email' });
       if (r.error) throw r.error;
-      if (r.data && r.data.session) await unlock(r.data.session, 'sign_in');
+      if (r.data && r.data.session){
+        if (pwReset){ clearInterval(resendTimer); step('setpw'); }
+        else await unlock(r.data.session, 'sign_in');
+      }
     } catch(e){ msg('jsl-msg-code', friendly(e)); }
     busy(btn, false, 'Verify and enter');
   });
@@ -16088,7 +16181,7 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     var v = this.value.replace(/\D/g, '');
     if (v !== this.value) this.value = v;
   });
-  $('jsl-back').addEventListener('click', function(){ clearInterval(resendTimer); step('email'); });
+  $('jsl-back').addEventListener('click', function(){ clearInterval(resendTimer); pwReset = false; step('email'); });
   $('jsl-resend').addEventListener('click', async function(){
     msg('jsl-msg-code', '');
     try { await sendCode(pendingEmail); msg('jsl-msg-code', 'A new code is on its way.', 'ok'); startResendCountdown(); }
@@ -16104,6 +16197,7 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
 
   async function unlock(session, evt){
     if (unlocking || booted) return;
+    if (pwReset){ step('setpw'); return; }    // choose the team password before entering
     unlocking = true;
     var email = session && session.user && session.user.email;
     if (!isJsl(email)){

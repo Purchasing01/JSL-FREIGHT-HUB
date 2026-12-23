@@ -2951,6 +2951,30 @@ html.jsl-locked, html.jsl-locked body{ overflow:hidden !important; }
         </div>
       </button>
 
+      <!-- Team password: shown only when signed in as purchasing@jslfoods.com -->
+      <div id="jsl-teampw" style="display:none;">
+        <div class="data-modal-sep"></div>
+        <div class="data-modal-ai-key-section">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <div style="width:28px;height:28px;background:#fee2e2;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg style="width:15px;height:15px;stroke:#9b1c1c;" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:700;color:#1e293b;">Change Team Password</div>
+              <div style="font-size:11px;color:#64748b;">For purchasing@jslfoods.com. At least 10 characters.</div>
+            </div>
+          </div>
+          <form id="jsl-form-chpw" novalidate style="display:grid;gap:8px;">
+            <input type="email" name="username" autocomplete="username" value="purchasing@jslfoods.com" readonly hidden>
+            <input type="password" id="jsl-ch-cur" aria-label="Current password" placeholder="Current password" autocomplete="current-password" style="width:100%;box-sizing:border-box;font-size:12.5px;padding:8px 12px;border:1.5px solid #e5e7eb;border-radius:7px;color:#1e293b;background:#f8fafc;">
+            <input type="password" id="jsl-ch-new" aria-label="New password" placeholder="New password" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:12.5px;padding:8px 12px;border:1.5px solid #e5e7eb;border-radius:7px;color:#1e293b;background:#f8fafc;">
+            <input type="password" id="jsl-ch-new2" aria-label="Repeat new password" placeholder="Repeat new password" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:12.5px;padding:8px 12px;border:1.5px solid #e5e7eb;border-radius:7px;color:#1e293b;background:#f8fafc;">
+            <div class="jsl-gate-msg" id="jsl-msg-chpw" role="alert"></div>
+            <button type="submit" id="jsl-btn-chpw" style="padding:9px 14px;background:#9b1c1c;color:#fff;border:none;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;">Change password</button>
+          </form>
+        </div>
+      </div>
+
       <!-- AI API Key section -->
       <div class="data-modal-sep"></div>
       <div class="data-modal-ai-key-section">
@@ -16142,6 +16166,30 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     busy(btn, false, 'Save password and enter');
   });
 
+  // Data menu → Change Team Password (visible only to TEAM_EMAIL)
+  $('jsl-form-chpw').addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    var cur = $('jsl-ch-cur').value, a = $('jsl-ch-new').value, b = $('jsl-ch-new2').value, btn = $('jsl-btn-chpw');
+    if (btn.disabled) return;
+    msg('jsl-msg-chpw', '');
+    if (!cur){ msg('jsl-msg-chpw', 'Enter the current password.'); return; }
+    if (a.length < 10){ msg('jsl-msg-chpw', 'Use at least 10 characters.'); return; }
+    if (a !== b){ msg('jsl-msg-chpw', 'The new passwords do not match.'); return; }
+    if (a === cur){ msg('jsl-msg-chpw', 'Choose a password different from the current one.'); return; }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      var s = await sb.auth.getSession(), me = s.data.session && s.data.session.user.email;
+      if (String(me || '').toLowerCase() !== TEAM_EMAIL) throw new Error('Sign in as ' + TEAM_EMAIL + ' to change this password.');
+      var chk = await sb.auth.signInWithPassword({ email: TEAM_EMAIL, password: cur });
+      if (chk.error) throw (/invalid login|invalid_credentials/i.test(chk.error.code + ' ' + chk.error.message) ? new Error('The current password is wrong.') : chk.error);
+      var r = await sb.auth.updateUser({ password: a });
+      if (r.error) throw r.error;
+      $('jsl-form-chpw').reset();
+      msg('jsl-msg-chpw', 'Password changed. Share the new one with your team.', 'ok');
+    } catch(e){ msg('jsl-msg-chpw', (e && e.message) || friendly(e)); }
+    btn.disabled = false; btn.textContent = 'Change password';
+  });
+
   $('jsl-form-email').addEventListener('submit', async function(ev){
     ev.preventDefault();
     var email = $('jsl-email').value.trim().toLowerCase(), btn = $('jsl-btn-send');
@@ -16213,6 +16261,7 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     logAccess(evt);
     sb.rpc('is_app_admin').then(function(r){ isAdmin = !r.error && r.data === true; }).catch(function(){});
 
+    $('jsl-teampw').style.display = email.toLowerCase() === TEAM_EMAIL ? '' : 'none';
     $('jsl-chip-mail').textContent = email;
     $('jsl-chip-av').textContent = email.charAt(0).toUpperCase();
     $('jsl-chip-av').title = email;

@@ -16053,6 +16053,13 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
   var RESEND_SECS = 60;
   var TEAM_EMAIL = 'purchasing@jslfoods.com';   // signs in with a shared password; everyone else gets an emailed code
   var pwReset = false;                          // true while the team password is being set or reset
+  var setupToken = '';                          // one-time link (#setup=…) that creates the team password without an emailed code
+  (function(){
+    var m = /^#setup=([A-Za-z0-9_-]{40,64})$/.exec(location.hash);
+    if (!m) return;
+    setupToken = m[1]; pwReset = true;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  })();
   var sb = (typeof _sb !== 'undefined') ? _sb : null;
   var booted = false, unlocking = false, isAdmin = false, pendingEmail = '', resendTimer = null;
   var accTab = 'users', accUsers = [], accLog = [];
@@ -16155,8 +16162,20 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     if (a !== b){ msg('jsl-msg-setpw', 'The passwords do not match.'); return; }
     busy(btn, true);
     try {
-      var r = await sb.auth.updateUser({ password: a });
-      if (r.error && r.error.code !== 'same_password') throw r.error;
+      if (setupToken){
+        var res = await fetch(SUPABASE_URL + '/functions/v1/team-password-setup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: setupToken, password: a })
+        });
+        var out = await res.json().catch(function(){ return {}; });
+        if (!res.ok) throw new Error(out.error || 'Could not save the password. Try again.');
+        setupToken = '';
+        var si = await sb.auth.signInWithPassword({ email: TEAM_EMAIL, password: a });
+        if (si.error){ pwReset = false; step('password'); msg('jsl-msg-pw', 'Password created. Enter it to sign in.', 'ok'); busy(btn, false, 'Save password and enter'); return; }
+      } else {
+        var r = await sb.auth.updateUser({ password: a });
+        if (r.error && r.error.code !== 'same_password') throw r.error;
+      }
       var s = await sb.auth.getSession();
       if (!s.data.session) throw new Error('Your session expired. Refresh the page and try again.');
       $('jsl-newpw').value = $('jsl-newpw2').value = '';
@@ -16299,7 +16318,8 @@ body.transfer-active .jsl-dd-item.sel{ color:#1d4ed8; }
     });
     try {
       var r = await sb.auth.getSession();
-      if (r.data && r.data.session) await unlock(r.data.session);
+      if (setupToken) step('setpw');
+      else if (r.data && r.data.session) await unlock(r.data.session);
       else if (!booted) step('email');
     } catch(e){
       console.error('[Auth] session check failed:', e);
